@@ -18,7 +18,6 @@ mod app {
         time::{Duration, Instant},
     };
     use windows_sys::Win32::{
-        Media::Multimedia::timeBeginPeriod,
         System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST},
         UI::Input::KeyboardAndMouse::{
             GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD,
@@ -26,6 +25,11 @@ mod app {
             MAPVK_VK_TO_VSC_EX,
         },
     };
+
+    #[link(name = "winmm")]
+    unsafe extern "system" {
+        fn timeBeginPeriod(period: u32) -> u32;
+    }
 
     const VK_INSERT: u32 = 0x2D;
     const VK_F6: u32 = 0x75;
