@@ -51,14 +51,17 @@ mod app {
     const VK_X: u32 = 0x58;
     const VK_C: u32 = 0x43;
 
+    const PINK: egui::Color32 = egui::Color32::from_rgb(244, 114, 182);
+    const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 205, 230);
+    const BG: egui::Color32 = egui::Color32::from_rgb(24, 18, 27);
+    const PANEL: egui::Color32 = egui::Color32::from_rgb(38, 28, 42);
+    const MUTED: egui::Color32 = egui::Color32::from_rgb(177, 160, 181);
+
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode { Hold, Toggle }
 
     #[derive(Clone, Copy)]
-    struct KeyStroke {
-        down: INPUT,
-        up: INPUT,
-    }
+    struct KeyStroke { down: INPUT, up: INPUT }
 
     unsafe impl Send for KeyStroke {}
     unsafe impl Sync for KeyStroke {}
@@ -71,11 +74,7 @@ mod app {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
-                    wVk: 0,
-                    wScan: scan as u16,
-                    dwFlags: flags,
-                    time: 0,
-                    dwExtraInfo: 0,
+                    wVk: 0, wScan: scan as u16, dwFlags: flags, time: 0, dwExtraInfo: 0,
                 },
             },
         }
@@ -85,34 +84,21 @@ mod app {
         let mapped = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX) };
         let scan = mapped & 0xFF;
         let extended = (mapped & 0xFF00) != 0;
-        KeyStroke {
-            down: make_input(scan, extended, false),
-            up: make_input(scan, extended, true),
-        }
+        KeyStroke { down: make_input(scan, extended, false), up: make_input(scan, extended, true) }
     }
 
     #[derive(Clone)]
     struct Config {
-        first_vk: u32,
-        second_vk: u32,
         hotkey_vk: u32,
         mode: Mode,
-        interval_ms: u64,
+        cps: u16,
         first: KeyStroke,
         second: KeyStroke,
     }
 
     impl Config {
         fn new() -> Self {
-            Self {
-                first_vk: VK_A,
-                second_vk: VK_S,
-                hotkey_vk: VK_F6,
-                mode: Mode::Toggle,
-                interval_ms: 20,
-                first: stroke(VK_A),
-                second: stroke(VK_S),
-            }
+            Self { hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20, first: stroke(VK_A), second: stroke(VK_S) }
         }
     }
 
@@ -134,13 +120,9 @@ mod app {
     fn hybrid_wait(duration: Duration) {
         if duration.is_zero() { return; }
         let start = Instant::now();
-        let spin = Duration::from_micros(350);
-        if duration > spin {
-            thread::sleep(duration - spin);
-        }
-        while start.elapsed() < duration {
-            std::hint::spin_loop();
-        }
+        let spin = Duration::from_micros(250);
+        if duration > spin { thread::sleep(duration - spin); }
+        while start.elapsed() < duration { std::hint::spin_loop(); }
     }
 
     fn listener(shared: Shared) {
@@ -162,9 +144,7 @@ mod app {
                     Mode::Hold => shared.active.store(true, Ordering::Release),
                 }
             }
-            if cfg.mode == Mode::Hold {
-                shared.active.store(hotkey, Ordering::Release);
-            }
+            if cfg.mode == Mode::Hold { shared.active.store(hotkey, Ordering::Release); }
             previous_hotkey = hotkey;
             let insert = key_down(VK_INSERT);
             if insert && !previous_insert {
@@ -175,7 +155,6 @@ mod app {
             thread::sleep(Duration::from_millis(2));
         }
     }
-
 
     fn worker(shared: Shared) {
         unsafe {
@@ -192,7 +171,8 @@ mod app {
             inject(&cfg.first.up);
             inject(&cfg.second.down);
             inject(&cfg.second.up);
-            hybrid_wait(Duration::from_millis(cfg.interval_ms));
+            // CPS is the number of taps per second for EACH configured key.
+            hybrid_wait(Duration::from_secs_f64(1.0 / f64::from(cfg.cps.clamp(1, 300))));
         }
     }
 
@@ -214,7 +194,7 @@ mod app {
         second_vk: u32,
         hotkey_vk: u32,
         mode: Mode,
-        interval_ms: u64,
+        cps: u16,
     }
 
     impl MacroApp {
@@ -228,16 +208,14 @@ mod app {
             let worker_shared = Shared { config, active, visible, running };
             thread::Builder::new().name("macro-listener".into()).spawn(move || listener(listener_shared)).expect("listener");
             thread::Builder::new().name("macro-worker".into()).spawn(move || worker(worker_shared)).expect("worker");
-            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, interval_ms: 20 }
+            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20 }
         }
 
         fn publish(&self) {
             self.shared.config.store(Arc::new(Config {
-                first_vk: self.first_vk,
-                second_vk: self.second_vk,
                 hotkey_vk: self.hotkey_vk,
                 mode: self.mode,
-                interval_ms: self.interval_ms.clamp(1, 5000),
+                cps: self.cps.clamp(1, 300),
                 first: stroke(self.first_vk),
                 second: stroke(self.second_vk),
             }));
@@ -252,47 +230,102 @@ mod app {
             }
             let visible = self.shared.visible.load(Ordering::Acquire);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(visible));
+
+            let mut style = (*ctx.style()).clone();
+            style.visuals.dark_mode = true;
+            style.visuals.panel_fill = BG;
+            style.visuals.window_fill = BG;
+            style.visuals.extreme_bg_color = PANEL;
+            style.visuals.widgets.noninteractive.bg_fill = PANEL;
+            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(53, 38, 57);
+            style.visuals.widgets.inactive.fg_stroke.color = PALE_PINK;
+            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(91, 48, 76);
+            style.visuals.widgets.active.bg_fill = PINK;
+            style.visuals.selection.bg_fill = PINK;
+            style.visuals.selection.stroke.color = egui::Color32::WHITE;
+            style.spacing.item_spacing = egui::vec2(10.0, 10.0);
+            ctx.set_style(style);
+
             egui::CentralPanel::default().show(ctx, |ui| {
-                ui.heading("KEY MACRO");
+                ui.add_space(5.0);
                 ui.horizontal(|ui| {
-                    let active = self.shared.active.load(Ordering::Acquire);
-                    ui.label(if active { egui::RichText::new("● ACTIF").color(egui::Color32::LIGHT_GREEN).strong() } else { egui::RichText::new("● INACTIF").color(egui::Color32::GRAY).strong() });
-                });
-                ui.separator();
-                let mut changed = false;
-                egui::Grid::new("settings").num_columns(2).show(ui, |ui| {
-                    ui.label("Touche 1");
-                    egui::ComboBox::from_id_salt("key1").selected_text(key_name(self.first_vk)).show_ui(ui, |ui| {
-                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.first_vk, vk, name).changed() { changed = true; } }
+                    ui.label(egui::RichText::new("✿").size(27.0).color(PINK).strong());
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("PINK MACRO").size(23.0).color(PALE_PINK).strong());
+                        ui.label(egui::RichText::new("KEYBOARD • RAPID TAP").size(10.0).color(MUTED));
                     });
-                    ui.end_row();
-                    ui.label("Touche 2");
-                    egui::ComboBox::from_id_salt("key2").selected_text(key_name(self.second_vk)).show_ui(ui, |ui| {
-                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.second_vk, vk, name).changed() { changed = true; } }
-                    });
-                    ui.end_row();
-                    ui.label("Hotkey");
-                    egui::ComboBox::from_id_salt("hotkey").selected_text(key_name(self.hotkey_vk)).show_ui(ui, |ui| {
-                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.hotkey_vk, vk, name).changed() { changed = true; } }
-                    });
-                    ui.end_row();
-                    ui.label("Mode");
-                    egui::ComboBox::from_id_salt("mode").selected_text(if self.mode == Mode::Hold { "Hold" } else { "Toggle" }).show_ui(ui, |ui| {
-                        changed |= ui.selectable_value(&mut self.mode, Mode::Hold, "Hold").changed();
-                        changed |= ui.selectable_value(&mut self.mode, Mode::Toggle, "Toggle").changed();
-                    });
-                    ui.end_row();
                 });
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label("Intervalle (ms)");
-                    changed |= ui.add(egui::Slider::new(&mut self.interval_ms, 1..=1000).suffix(" ms")).changed();
+
+                let active = self.shared.active.load(Ordering::Acquire);
+                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(if active { "● RUNNING" } else { "● READY" }).color(if active { PINK } else { MUTED }).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(format!("{} CPS", self.cps)).size(18.0).color(PALE_PINK).strong());
+                        });
+                    });
                 });
+
+                ui.add_space(10.0);
+                ui.label(egui::RichText::new("TOUCHES").color(PINK).strong());
+                let mut changed = false;
+                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                    egui::Grid::new("keys").num_columns(2).spacing([12.0, 12.0]).show(ui, |ui| {
+                        ui.label("Touche 1");
+                        egui::ComboBox::from_id_salt("key1").selected_text(key_name(self.first_vk)).show_ui(ui, |ui| {
+                            for &(vk, name) in KEYS { changed |= ui.selectable_value(&mut self.first_vk, vk, name).changed(); }
+                        });
+                        ui.end_row();
+                        ui.label("Touche 2");
+                        egui::ComboBox::from_id_salt("key2").selected_text(key_name(self.second_vk)).show_ui(ui, |ui| {
+                            for &(vk, name) in KEYS { changed |= ui.selectable_value(&mut self.second_vk, vk, name).changed(); }
+                        });
+                        ui.end_row();
+                        ui.label("Raccourci");
+                        egui::ComboBox::from_id_salt("hotkey").selected_text(key_name(self.hotkey_vk)).show_ui(ui, |ui| {
+                            for &(vk, name) in KEYS { changed |= ui.selectable_value(&mut self.hotkey_vk, vk, name).changed(); }
+                        });
+                        ui.end_row();
+                        ui.label("Mode");
+                        egui::ComboBox::from_id_salt("mode").selected_text(if self.mode == Mode::Hold { "Maintenir" } else { "Basculer" }).show_ui(ui, |ui| {
+                            changed |= ui.selectable_value(&mut self.mode, Mode::Hold, "Maintenir").changed();
+                            changed |= ui.selectable_value(&mut self.mode, Mode::Toggle, "Basculer").changed();
+                        });
+                        ui.end_row();
+                    });
+                });
+
+                ui.add_space(10.0);
+                ui.label(egui::RichText::new("VITESSE").color(PINK).strong());
+                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Pressions par seconde");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(format!("{} / 300", self.cps)).color(PALE_PINK).strong());
+                        });
+                    });
+                    changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).suffix(" CPS").show_value(false)).changed();
+                    ui.horizontal(|ui| {
+                        for value in [10, 30, 60, 120, 300] {
+                            if ui.small_button(format!("{}", value)).clicked() {
+                                self.cps = value;
+                                changed = true;
+                            }
+                        }
+                    });
+                    ui.label(egui::RichText::new("Jusqu’à 300 pressions/s par touche configurée.").size(10.0).color(MUTED));
+                });
+
                 if changed { self.publish(); }
-                ui.separator();
-                ui.label("Insert : afficher / masquer");
-                ui.label("Hotkey : activer selon le mode choisi");
-                ui.label("Intervalle minimal : 1 ms");
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("F6").color(PALE_PINK).strong());
+                    ui.label(egui::RichText::new("Activer / désactiver").color(MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(egui::RichText::new("INSERT : masquer").size(10.0).color(MUTED));
+                    });
+                });
             });
             ctx.request_repaint_after(Duration::from_millis(40));
         }
@@ -304,11 +337,11 @@ fn main() -> eframe::Result<()> {
     use app::MacroApp;
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([340.0, 300.0])
-            .with_min_inner_size([320.0, 280.0])
+            .with_inner_size([390.0, 520.0])
+            .with_min_inner_size([360.0, 480.0])
             .with_always_on_top()
-            .with_title("Key Macro"),
+            .with_title("Pink Macro"),
         ..Default::default()
     };
-    eframe::run_native("Key Macro", options, Box::new(|_cc| Ok(Box::new(MacroApp::new()))))
+    eframe::run_native("Pink Macro", options, Box::new(|_cc| Ok(Box::new(MacroApp::new()))))
 }
