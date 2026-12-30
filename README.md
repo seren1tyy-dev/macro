@@ -1,15 +1,16 @@
-# Macro
+# Pink Macro
 
-Application Windows en Rust pour répéter deux touches configurables avec une hotkey globale.
+Application Windows en Rust pour répéter deux touches configurables avec une interface sombre rose.
 
 ## Utilisation
 
-- Choisir les deux touches et la hotkey dans l'interface.
-- Choisir **Hold** (actif tant que la hotkey est maintenue) ou **Toggle** (activation/désactivation à chaque pression).
-- Régler l'intervalle entre les cycles. La valeur minimale est volontairement bornée à 1 ms.
+- Choisir les deux touches à répéter et le raccourci d'activation.
+- Choisir **Maintenir** (actif tant que le raccourci est maintenu) ou **Basculer** (activation/désactivation à chaque pression).
+- Régler la cadence de **1 à 300 CPS** avec le curseur ou les raccourcis rapides.
+- Le CPS correspond au nombre de pressions par seconde pour chacune des deux touches configurées.
 - **Insert** affiche ou masque la fenêtre.
 
-Les touches sont injectées au niveau système avec `SendInput` et des scan codes. Utilisez l'outil uniquement dans les applications où l'automatisation est autorisée. Certaines applications protégées ou certains jeux peuvent bloquer l'injection.
+Les touches sont injectées au niveau système avec `SendInput` et des scan codes. Utilisez l'outil uniquement dans les applications où l'automatisation est autorisée. La cadence réelle dépend de Windows et de l'application ciblée ; 300 CPS est une consigne maximale, pas une garantie de cadence exacte.
 
 ## Build
 
