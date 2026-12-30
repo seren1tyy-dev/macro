@@ -116,6 +116,7 @@ mod app {
         config: Arc<ArcSwap<Config>>,
         active: Arc<AtomicBool>,
         visible: Arc<AtomicBool>,
+        running: Arc<AtomicBool>,
     }
 
     fn key_down(vk: u32) -> bool {
@@ -145,7 +146,7 @@ mod app {
         }
         let mut previous_hotkey = false;
         let mut previous_insert = false;
-        while !shared_stop_requested() {
+        while shared.running.load(Ordering::Acquire) {
             let cfg = shared.config.load();
             let hotkey = key_down(cfg.hotkey_vk);
             if hotkey && !previous_hotkey {
@@ -171,14 +172,13 @@ mod app {
         }
     }
 
-    fn shared_stop_requested() -> bool { false }
 
     fn worker(shared: Shared) {
         unsafe {
             timeBeginPeriod(1);
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         }
-        loop {
+        while shared.running.load(Ordering::Acquire) {
             if !shared.active.load(Ordering::Acquire) {
                 thread::sleep(Duration::from_millis(3));
                 continue;
@@ -218,9 +218,10 @@ mod app {
             let config = Arc::new(ArcSwap::from_pointee(Config::new()));
             let active = Arc::new(AtomicBool::new(false));
             let visible = Arc::new(AtomicBool::new(true));
-            let shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone() };
-            let listener_shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone() };
-            let worker_shared = Shared { config, active, visible };
+            let running = Arc::new(AtomicBool::new(true));
+            let shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone() };
+            let listener_shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone() };
+            let worker_shared = Shared { config, active, visible, running };
             thread::Builder::new().name("macro-listener".into()).spawn(move || listener(listener_shared)).expect("listener");
             thread::Builder::new().name("macro-worker".into()).spawn(move || worker(worker_shared)).expect("worker");
             Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, interval_ms: 20 }
@@ -241,6 +242,10 @@ mod app {
 
     impl eframe::App for MacroApp {
         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                self.shared.running.store(false, Ordering::Release);
+                self.shared.active.store(false, Ordering::Release);
+            }
             let visible = self.shared.visible.load(Ordering::Acquire);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(visible));
             egui::CentralPanel::default().show(ctx, |ui| {
