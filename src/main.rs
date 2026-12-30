@@ -1,0 +1,305 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+#[cfg(not(target_os = "windows"))]
+fn main() {
+    eprintln!("Cette application nécessite Windows.");
+}
+
+#[cfg(target_os = "windows")]
+mod app {
+    use arc_swap::ArcSwap;
+    use eframe::egui;
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        },
+        thread,
+        time::{Duration, Instant},
+    };
+    use windows_sys::Win32::{
+        Media::Multimedia::timeBeginPeriod,
+        System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST},
+        UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD,
+            KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+            MAPVK_VK_TO_VSC_EX,
+        },
+    };
+
+    const VK_INSERT: u32 = 0x2D;
+    const VK_F6: u32 = 0x75;
+    const VK_F7: u32 = 0x76;
+    const VK_F8: u32 = 0x77;
+    const VK_F9: u32 = 0x78;
+    const VK_SPACE: u32 = 0x20;
+    const VK_ENTER: u32 = 0x0D;
+    const VK_SHIFT: u32 = 0x10;
+    const VK_CTRL: u32 = 0x11;
+    const VK_ALT: u32 = 0x12;
+    const VK_A: u32 = 0x41;
+    const VK_S: u32 = 0x53;
+    const VK_D: u32 = 0x44;
+    const VK_W: u32 = 0x57;
+    const VK_E: u32 = 0x45;
+    const VK_Q: u32 = 0x51;
+    const VK_R: u32 = 0x52;
+    const VK_X: u32 = 0x58;
+    const VK_C: u32 = 0x43;
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Mode { Hold, Toggle }
+
+    #[derive(Clone, Copy)]
+    struct KeyStroke {
+        down: INPUT,
+        up: INPUT,
+    }
+
+    unsafe impl Send for KeyStroke {}
+    unsafe impl Sync for KeyStroke {}
+
+    fn make_input(scan: u32, extended: bool, up: bool) -> INPUT {
+        let mut flags = KEYEVENTF_SCANCODE;
+        if extended { flags |= KEYEVENTF_EXTENDEDKEY; }
+        if up { flags |= KEYEVENTF_KEYUP; }
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: 0,
+                    wScan: scan as u16,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        }
+    }
+
+    fn stroke(vk: u32) -> KeyStroke {
+        let mapped = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX) };
+        let scan = mapped & 0xFF;
+        let extended = (mapped & 0xFF00) != 0;
+        KeyStroke {
+            down: make_input(scan, extended, false),
+            up: make_input(scan, extended, true),
+        }
+    }
+
+    #[derive(Clone)]
+    struct Config {
+        first_vk: u32,
+        second_vk: u32,
+        hotkey_vk: u32,
+        mode: Mode,
+        interval_ms: u64,
+        first: KeyStroke,
+        second: KeyStroke,
+    }
+
+    impl Config {
+        fn new() -> Self {
+            Self {
+                first_vk: VK_A,
+                second_vk: VK_S,
+                hotkey_vk: VK_F6,
+                mode: Mode::Toggle,
+                interval_ms: 20,
+                first: stroke(VK_A),
+                second: stroke(VK_S),
+            }
+        }
+    }
+
+    struct Shared {
+        config: Arc<ArcSwap<Config>>,
+        active: Arc<AtomicBool>,
+        visible: Arc<AtomicBool>,
+    }
+
+    fn key_down(vk: u32) -> bool {
+        unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
+    }
+
+    fn inject(input: &INPUT) {
+        unsafe { SendInput(1, input, std::mem::size_of::<INPUT>() as i32); }
+    }
+
+    fn hybrid_wait(duration: Duration) {
+        if duration.is_zero() { return; }
+        let start = Instant::now();
+        let spin = Duration::from_micros(350);
+        if duration > spin {
+            thread::sleep(duration - spin);
+        }
+        while start.elapsed() < duration {
+            std::hint::spin_loop();
+        }
+    }
+
+    fn listener(shared: Shared) {
+        unsafe {
+            timeBeginPeriod(1);
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        }
+        let mut previous_hotkey = false;
+        let mut previous_insert = false;
+        while !shared_stop_requested() {
+            let cfg = shared.config.load();
+            let hotkey = key_down(cfg.hotkey_vk);
+            if hotkey && !previous_hotkey {
+                match cfg.mode {
+                    Mode::Toggle => {
+                        let old = shared.active.load(Ordering::Relaxed);
+                        shared.active.store(!old, Ordering::Release);
+                    }
+                    Mode::Hold => shared.active.store(true, Ordering::Release),
+                }
+            }
+            if cfg.mode == Mode::Hold {
+                shared.active.store(hotkey, Ordering::Release);
+            }
+            previous_hotkey = hotkey;
+            let insert = key_down(VK_INSERT);
+            if insert && !previous_insert {
+                let shown = shared.visible.load(Ordering::Relaxed);
+                shared.visible.store(!shown, Ordering::Release);
+            }
+            previous_insert = insert;
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn shared_stop_requested() -> bool { false }
+
+    fn worker(shared: Shared) {
+        unsafe {
+            timeBeginPeriod(1);
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        }
+        loop {
+            if !shared.active.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(3));
+                continue;
+            }
+            let cfg = shared.config.load();
+            inject(&cfg.first.down);
+            inject(&cfg.first.up);
+            inject(&cfg.second.down);
+            inject(&cfg.second.up);
+            hybrid_wait(Duration::from_millis(cfg.interval_ms));
+        }
+    }
+
+    const KEYS: &[(u32, &str)] = &[
+        (VK_A, "A"), (VK_S, "S"), (VK_D, "D"), (VK_W, "W"),
+        (VK_E, "E"), (VK_Q, "Q"), (VK_R, "R"), (VK_X, "X"),
+        (VK_C, "C"), (VK_SPACE, "Espace"), (VK_ENTER, "Entrée"),
+        (VK_SHIFT, "Maj"), (VK_CTRL, "Ctrl"), (VK_ALT, "Alt"),
+        (VK_F6, "F6"), (VK_F7, "F7"), (VK_F8, "F8"), (VK_F9, "F9"),
+    ];
+
+    fn key_name(vk: u32) -> &'static str {
+        KEYS.iter().find(|(code, _)| *code == vk).map(|(_, name)| *name).unwrap_or("Inconnue")
+    }
+
+    pub struct MacroApp {
+        shared: Shared,
+        first_vk: u32,
+        second_vk: u32,
+        hotkey_vk: u32,
+        mode: Mode,
+        interval_ms: u64,
+    }
+
+    impl MacroApp {
+        pub fn new() -> Self {
+            let config = Arc::new(ArcSwap::from_pointee(Config::new()));
+            let active = Arc::new(AtomicBool::new(false));
+            let visible = Arc::new(AtomicBool::new(true));
+            let shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone() };
+            let listener_shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone() };
+            let worker_shared = Shared { config, active, visible };
+            thread::Builder::new().name("macro-listener".into()).spawn(move || listener(listener_shared)).expect("listener");
+            thread::Builder::new().name("macro-worker".into()).spawn(move || worker(worker_shared)).expect("worker");
+            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, interval_ms: 20 }
+        }
+
+        fn publish(&self) {
+            self.shared.config.store(Arc::new(Config {
+                first_vk: self.first_vk,
+                second_vk: self.second_vk,
+                hotkey_vk: self.hotkey_vk,
+                mode: self.mode,
+                interval_ms: self.interval_ms.clamp(1, 5000),
+                first: stroke(self.first_vk),
+                second: stroke(self.second_vk),
+            }));
+        }
+    }
+
+    impl eframe::App for MacroApp {
+        fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+            let visible = self.shared.visible.load(Ordering::Acquire);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(visible));
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.heading("KEY MACRO");
+                ui.horizontal(|ui| {
+                    let active = self.shared.active.load(Ordering::Acquire);
+                    ui.label(if active { egui::RichText::new("● ACTIF").color(egui::Color32::LIGHT_GREEN).strong() } else { egui::RichText::new("● INACTIF").color(egui::Color32::GRAY).strong() });
+                });
+                ui.separator();
+                let mut changed = false;
+                egui::Grid::new("settings").num_columns(2).show(ui, |ui| {
+                    ui.label("Touche 1");
+                    egui::ComboBox::from_id_salt("key1").selected_text(key_name(self.first_vk)).show_ui(ui, |ui| {
+                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.first_vk, vk, name).changed() { changed = true; } }
+                    });
+                    ui.end_row();
+                    ui.label("Touche 2");
+                    egui::ComboBox::from_id_salt("key2").selected_text(key_name(self.second_vk)).show_ui(ui, |ui| {
+                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.second_vk, vk, name).changed() { changed = true; } }
+                    });
+                    ui.end_row();
+                    ui.label("Hotkey");
+                    egui::ComboBox::from_id_salt("hotkey").selected_text(key_name(self.hotkey_vk)).show_ui(ui, |ui| {
+                        for &(vk, name) in KEYS { if ui.selectable_value(&mut self.hotkey_vk, vk, name).changed() { changed = true; } }
+                    });
+                    ui.end_row();
+                    ui.label("Mode");
+                    egui::ComboBox::from_id_salt("mode").selected_text(if self.mode == Mode::Hold { "Hold" } else { "Toggle" }).show_ui(ui, |ui| {
+                        changed |= ui.selectable_value(&mut self.mode, Mode::Hold, "Hold").changed();
+                        changed |= ui.selectable_value(&mut self.mode, Mode::Toggle, "Toggle").changed();
+                    });
+                    ui.end_row();
+                });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label("Intervalle (ms)");
+                    changed |= ui.add(egui::Slider::new(&mut self.interval_ms, 1..=1000).suffix(" ms")).changed();
+                });
+                if changed { self.publish(); }
+                ui.separator();
+                ui.label("Insert : afficher / masquer");
+                ui.label("Hotkey : activer selon le mode choisi");
+                ui.label("Intervalle minimal : 1 ms");
+            });
+            ctx.request_repaint_after(Duration::from_millis(40));
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn main() -> eframe::Result<()> {
+    use app::MacroApp;
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size([340.0, 300.0])
+            .with_min_inner_size([320.0, 280.0])
+            .with_always_on_top()
+            .with_title("Key Macro"),
+        ..Default::default()
+    };
+    eframe::run_native("Key Macro", options, Box::new(|_cc| Ok(Box::new(MacroApp::new()))))
+}
