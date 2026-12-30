@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod cps;
+
 #[cfg(not(target_os = "windows"))]
 fn main() {
     eprintln!("Cette application nécessite Windows.");
@@ -172,7 +174,7 @@ mod app {
             inject(&cfg.second.down);
             inject(&cfg.second.up);
             // CPS is the number of taps per second for EACH configured key.
-            hybrid_wait(Duration::from_secs_f64(1.0 / f64::from(cfg.cps.clamp(1, 300))));
+            hybrid_wait(crate::cps::interval(cfg.cps));
         }
     }
 
