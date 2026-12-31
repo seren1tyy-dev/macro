@@ -12,6 +12,10 @@ Application Windows en Rust pour répéter deux touches configurables avec une i
 
 Les touches sont injectées au niveau système avec `SendInput` et des scan codes. Utilisez l'outil uniquement dans les applications où l'automatisation est autorisée. La cadence réelle dépend de Windows et de l'application ciblée ; 300 CPS est une consigne maximale, pas une garantie de cadence exacte.
 
+## Capture automatique des touches
+
+Les boutons de capture passent en mode écoute : la prochaine touche physique pressée devient la touche sélectionnée. `Échap` annule la capture. La capture n'utilise pas une liste déroulante de touches prédéfinies.
+
 ## Build
 
 Sur Windows : `cargo build --release`.
