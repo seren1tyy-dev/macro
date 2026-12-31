@@ -57,8 +57,8 @@ mod app {
     const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 224, 240);
     const BG: egui::Color32 = egui::Color32::from_rgb(20, 13, 27);
     // Semi-transparent surfaces create a subtle frosted-glass effect over the plum background.
-    const PANEL: egui::Color32 = egui::Color32::from_rgba_unmultiplied(72, 43, 76, 178);
-    const BORDER: egui::Color32 = egui::Color32::from_rgba_unmultiplied(255, 190, 224, 48);
+    fn panel_color() -> egui::Color32 { egui::Color32::from_rgba_unmultiplied(72, 43, 76, 178) }
+    fn border_color() -> egui::Color32 { egui::Color32::from_rgba_unmultiplied(255, 190, 224, 48) }
     const MUTED: egui::Color32 = egui::Color32::from_rgb(194, 169, 194);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -285,7 +285,7 @@ mod app {
             style.visuals.panel_fill = BG;
             style.visuals.window_fill = BG;
             style.visuals.extreme_bg_color = egui::Color32::from_rgb(25, 19, 30);
-            style.visuals.widgets.noninteractive.bg_fill = PANEL;
+            style.visuals.widgets.noninteractive.bg_fill = panel_color();
             style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(55, 39, 62);
             style.visuals.widgets.inactive.fg_stroke.color = PALE_PINK;
             style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(105, 55, 87);
@@ -313,7 +313,7 @@ mod app {
                 ui.add_space(16.0);
 
                 let active = self.shared.active.load(Ordering::Acquire);
-                egui::Frame::none().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER)).rounding(egui::Rounding::same(18.0))
+                egui::Frame::none().fill(panel_color()).stroke(egui::Stroke::new(1.0, border_color())).rounding(egui::Rounding::same(18.0))
                     .inner_margin(egui::Margin::same(19.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
@@ -343,7 +343,7 @@ mod app {
                     for (i, col) in cols.iter_mut().enumerate() {
                         let target = if i == 0 { CaptureTarget::First } else { CaptureTarget::Second };
                         let value = if i == 0 { self.first_vk } else { self.second_vk };
-                        egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(16.0))
+                        egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
                             .inner_margin(egui::Margin::same(16.0)).show(col, |ui| {
                             ui.label(egui::RichText::new(if i == 0 { "TOUCHE A" } else { "TOUCHE B" }).size(9.0).strong().color(MUTED));
                             ui.add_space(5.0);
@@ -359,7 +359,7 @@ mod app {
                 });
 
                 ui.add_space(12.0);
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(16.0))
+                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
                     .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
@@ -385,7 +385,7 @@ mod app {
                     });
                 });
                 ui.add_space(7.0);
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(16.0))
+                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
                     .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
                     changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).show_value(false).text("Vitesse")).changed();
                     ui.horizontal(|ui| {
@@ -401,7 +401,7 @@ mod app {
                 });
 
                 ui.add_space(12.0);
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(16.0))
+                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
                     .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
