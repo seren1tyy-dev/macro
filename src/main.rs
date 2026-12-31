@@ -53,11 +53,13 @@ mod app {
     const VK_X: u32 = 0x58;
     const VK_C: u32 = 0x43;
 
-    const PINK: egui::Color32 = egui::Color32::from_rgb(244, 114, 182);
-    const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 205, 230);
-    const BG: egui::Color32 = egui::Color32::from_rgb(24, 18, 27);
-    const PANEL: egui::Color32 = egui::Color32::from_rgb(38, 28, 42);
-    const MUTED: egui::Color32 = egui::Color32::from_rgb(177, 160, 181);
+    const PINK: egui::Color32 = egui::Color32::from_rgb(255, 117, 190);
+    const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 224, 240);
+    const BG: egui::Color32 = egui::Color32::from_rgb(20, 13, 27);
+    // Semi-transparent surfaces create a subtle frosted-glass effect over the plum background.
+    const PANEL: egui::Color32 = egui::Color32::from_rgba_unmultiplied(72, 43, 76, 178);
+    const BORDER: egui::Color32 = egui::Color32::from_rgba_unmultiplied(255, 190, 224, 48);
+    const MUTED: egui::Color32 = egui::Color32::from_rgb(194, 169, 194);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Mode { Hold, Toggle }
@@ -311,7 +313,7 @@ mod app {
                 ui.add_space(16.0);
 
                 let active = self.shared.active.load(Ordering::Acquire);
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(18.0))
+                egui::Frame::none().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER)).rounding(egui::Rounding::same(18.0))
                     .inner_margin(egui::Margin::same(19.0)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
