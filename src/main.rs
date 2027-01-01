@@ -484,7 +484,7 @@ mod app {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new("Toggle macro hotkey").size(10.0).color(pale));
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            if ui.button(if self.capture == Some(CaptureTarget::Hotkey) { "LISTENING..." } else { key_name(self.hotkey_vk) }).clicked() { self.capture = Some(CaptureTarget::Hotkey); }
+                                            if ui.button(if self.capture == Some(CaptureTarget::Hotkey) { "LISTENING...".to_owned() } else { key_name(self.hotkey_vk) }).clicked() { self.capture = Some(CaptureTarget::Hotkey); }
                                         });
                                     });
                                     if self.capture.is_some() { ui.label(egui::RichText::new("Press a key to bind • ESC to cancel").size(8.0).color(pink)); }
