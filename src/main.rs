@@ -53,8 +53,8 @@ mod app {
 
     const PINK: egui::Color32 = egui::Color32::from_rgb(255, 20, 147);
     const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 225, 245);
-    const BG: egui::Color32 = egui::Color32::from_rgba_unmultiplied(22, 8, 24, 190);
-    const PANEL: egui::Color32 = egui::Color32::from_rgba_unmultiplied(55, 17, 53, 185);
+    fn bg() -> egui::Color32 { egui::Color32::from_rgba_unmultiplied(22, 8, 24, 190) }
+    fn panel() -> egui::Color32 { egui::Color32::from_rgba_unmultiplied(55, 17, 53, 185) }
     const MUTED: egui::Color32 = egui::Color32::from_rgb(177, 160, 181);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -233,10 +233,10 @@ mod app {
 
             let mut style = (*ctx.style()).clone();
             style.visuals.dark_mode = true;
-            style.visuals.panel_fill = BG;
-            style.visuals.window_fill = BG;
-            style.visuals.extreme_bg_color = PANEL;
-            style.visuals.widgets.noninteractive.bg_fill = PANEL;
+            style.visuals.panel_fill = bg();
+            style.visuals.window_fill = bg();
+            style.visuals.extreme_bg_color = panel();
+            style.visuals.widgets.noninteractive.bg_fill = panel();
             style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgba_unmultiplied(91, 28, 83, 190);
             style.visuals.widgets.inactive.fg_stroke.color = PALE_PINK;
             style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgba_unmultiplied(190, 35, 130, 220);
@@ -260,7 +260,7 @@ mod app {
                 ui.add_space(8.0);
 
                 let active = self.shared.active.load(Ordering::Acquire);
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                egui::Frame::none().fill(panel()).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(if active { "● RUNNING" } else { "● READY" }).color(if active { PINK } else { MUTED }).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -272,7 +272,7 @@ mod app {
                 ui.add_space(10.0);
                 ui.label(egui::RichText::new("TOUCHES").color(PINK).strong());
                 let mut changed = false;
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                egui::Frame::none().fill(panel()).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
                     egui::Grid::new("keys").num_columns(2).spacing([12.0, 12.0]).show(ui, |ui| {
                         ui.label("Touche 1");
                         egui::ComboBox::from_id_salt("key1").selected_text(key_name(self.first_vk)).show_ui(ui, |ui| {
@@ -300,7 +300,7 @@ mod app {
 
                 ui.add_space(10.0);
                 ui.label(egui::RichText::new("VITESSE").color(PINK).strong());
-                egui::Frame::none().fill(PANEL).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
+                egui::Frame::none().fill(panel()).rounding(egui::Rounding::same(12.0)).inner_margin(12.0).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label("Pressions par seconde");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
