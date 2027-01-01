@@ -216,6 +216,7 @@ mod app {
         cps: u16,
         capture: Option<CaptureTarget>,
         previous_keys: [bool; 256],
+        tab: u8,
     }
 
     impl MacroApp {
@@ -229,7 +230,7 @@ mod app {
             let worker_shared = Shared { config, active, visible, running };
             thread::Builder::new().name("macro-listener".into()).spawn(move || listener(listener_shared)).expect("listener");
             thread::Builder::new().name("macro-worker".into()).spawn(move || worker(worker_shared)).expect("worker");
-            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20, capture: None, previous_keys: [false; 256] }
+            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20, capture: None, previous_keys: [false; 256], tab: 0 }
         }
 
         fn publish(&self) {
@@ -349,6 +350,27 @@ mod app {
                     }
 
                     ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        for (index, label) in ["CORE", "BINDS", "PROFILES"].iter().enumerate() {
+                            let selected = self.tab == index as u8;
+                            let button = egui::Button::new(
+                                egui::RichText::new(*label).size(11.0).strong()
+                                    .color(if selected { pale } else { muted })
+                            ).fill(if selected {
+                                egui::Color32::from_rgba_unmultiplied(255, 20, 147, 55)
+                            } else { egui::Color32::TRANSPARENT })
+                            .rounding(egui::Rounding::same(7.0));
+                            if ui.add(button).clicked() { self.tab = index as u8; }
+                            if selected {
+                                let r = ui.min_rect();
+                                ui.painter().line_segment(
+                                    [egui::pos2(r.left()+3.0, r.bottom()-1.0), egui::pos2(r.right()-3.0, r.bottom()-1.0)],
+                                    egui::Stroke::new(2.5, pink)
+                                );
+                            }
+                        }
+                    });
+                    ui.add_space(7.0);
                     ui.painter().line_segment(
                         [egui::pos2(ui.min_rect().left() + 1.0, ui.cursor().top()),
                          egui::pos2(ui.min_rect().right() - 1.0, ui.cursor().top())],
@@ -356,6 +378,7 @@ mod app {
                     );
                     ui.add_space(9.0);
 
+                    if self.tab == 0 {
                     // Main control card.
                     egui::Frame::none()
                         .fill(panel)
@@ -403,6 +426,58 @@ mod app {
                         self.shared.active.store(!active, Ordering::Release);
                     }
 
+                    ui.add_space(13.0);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("02  /  SPEED CONTROL").size(10.0).strong().color(pink));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(format!("{}/300", self.cps)).size(10.0).strong().color(pale));
+                        });
+                    });
+                    ui.add_space(4.0);
+                    egui::Frame::none().fill(panel_soft)
+                        .rounding(egui::Rounding::same(13.0))
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).show_value(false)).changed();
+                            ui.horizontal(|ui| {
+                                for value in [10, 30, 60, 120, 300] {
+                                    let selected = self.cps == value;
+                                    if ui.add(egui::Button::new(egui::RichText::new(value.to_string()).size(8.0).strong())
+                                        .fill(if selected { pink } else { egui::Color32::from_rgb(77, 22, 70) })
+                                    ).clicked() {
+                                        self.cps = value;
+                                        changed = true;
+                                    }
+                                }
+                            });
+                        });
+
+                    ui.add_space(9.0);
+                    egui::Frame::none().fill(panel_soft)
+                        .rounding(egui::Rounding::same(13.0))
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("TRIGGER MODE").size(8.0).strong().color(muted));
+                                    ui.label(egui::RichText::new(if self.mode == Mode::Toggle { "Toggle" } else { "Hold" }).size(14.0).strong().color(pale));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.selectable_label(self.mode == Mode::Toggle, "TOGGLE").clicked() {
+                                        self.mode = Mode::Toggle;
+                                        changed = true;
+                                    }
+                                    if ui.selectable_label(self.mode == Mode::Hold, "HOLD").clicked() {
+                                        self.mode = Mode::Hold;
+                                        changed = true;
+                                    }
+                                });
+                            });
+                        });
+
+                    }
+
+                    if self.tab == 1 {
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("01  /  KEY BINDINGS").size(10.0).strong().color(pink));
@@ -457,54 +532,30 @@ mod app {
                             }
                         });
 
-                    ui.add_space(13.0);
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("02  /  SPEED CONTROL").size(10.0).strong().color(pink));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(egui::RichText::new(format!("{}/300", self.cps)).size(10.0).strong().color(pale));
-                        });
-                    });
-                    ui.add_space(4.0);
-                    egui::Frame::none().fill(panel_soft)
-                        .rounding(egui::Rounding::same(13.0))
-                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                        .show(ui, |ui| {
-                            changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).show_value(false)).changed();
-                            ui.horizontal(|ui| {
-                                for value in [10, 30, 60, 120, 300] {
-                                    let selected = self.cps == value;
-                                    if ui.add(egui::Button::new(egui::RichText::new(value.to_string()).size(8.0).strong())
-                                        .fill(if selected { pink } else { egui::Color32::from_rgb(77, 22, 70) })
-                                    ).clicked() {
-                                        self.cps = value;
-                                        changed = true;
-                                    }
-                                }
-                            });
-                        });
+                    }
 
-                    ui.add_space(9.0);
-                    egui::Frame::none().fill(panel_soft)
-                        .rounding(egui::Rounding::same(13.0))
-                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new("TRIGGER MODE").size(8.0).strong().color(muted));
-                                    ui.label(egui::RichText::new(if self.mode == Mode::Toggle { "Toggle" } else { "Hold" }).size(14.0).strong().color(pale));
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.selectable_label(self.mode == Mode::Toggle, "TOGGLE").clicked() {
-                                        self.mode = Mode::Toggle;
-                                        changed = true;
-                                    }
-                                    if ui.selectable_label(self.mode == Mode::Hold, "HOLD").clicked() {
-                                        self.mode = Mode::Hold;
-                                        changed = true;
-                                    }
+                    if self.tab == 2 {
+                        ui.add_space(14.0);
+                        ui.label(egui::RichText::new("03  /  PROFILES").size(10.0).strong().color(pink));
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("QUICK CONFIGURATIONS").size(9.0).strong().color(muted));
+                        for (name, cps, mode) in [("SOFT", 10u16, Mode::Toggle), ("BALANCED", 30u16, Mode::Toggle), ("FAST", 60u16, Mode::Hold), ("MAX", 300u16, Mode::Hold)] {
+                            let selected = self.cps == cps && self.mode == mode;
+                            egui::Frame::none().fill(panel_soft).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::symmetric(12.0, 9.0)).show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(name).size(11.0).strong().color(pale));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.add(egui::Button::new(if selected { "SELECTED" } else { "APPLY" }).fill(if selected { pink } else { egui::Color32::from_rgb(77,22,70) })).clicked() {
+                                            self.cps = cps; self.mode = mode; changed = true;
+                                        }
+                                    });
                                 });
                             });
-                        });
+                            ui.add_space(6.0);
+                        }
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("Profiles change speed and trigger mode. Your key binds stay untouched.").size(9.0).color(muted));
+                    }
 
                     if changed {
                         self.publish();
