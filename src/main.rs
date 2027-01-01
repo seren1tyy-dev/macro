@@ -261,13 +261,21 @@ mod app {
                 self.shared.running.store(false, Ordering::Release);
                 self.shared.active.store(false, Ordering::Release);
             }
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(self.shared.visible.load(Ordering::Acquire)));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(
+                self.shared.visible.load(Ordering::Acquire)
+            ));
 
+            let now = ctx.input(|i| i.time);
+            let pulse = ((now * 2.2).sin() * 0.5 + 0.5) as f32;
+            let glow_alpha = (38.0 + pulse * 34.0) as u8;
+            let active = self.shared.active.load(Ordering::Acquire);
             let mut changed = false;
+
             if self.capture.is_some() {
                 if let Some(vk) = self.poll_new_key() {
-                    if vk == 0x1B { self.capture = None; }
-                    else {
+                    if vk == 0x1B {
+                        self.capture = None;
+                    } else {
                         match self.capture {
                             Some(CaptureTarget::First) => self.first_vk = vk,
                             Some(CaptureTarget::Second) => self.second_vk = vk,
@@ -278,156 +286,244 @@ mod app {
                         changed = true;
                     }
                 }
-            } else { let _ = self.poll_new_key(); }
+            } else {
+                let _ = self.poll_new_key();
+            }
 
             let mut style = (*ctx.style()).clone();
             style.visuals.dark_mode = true;
-            style.visuals.panel_fill = BG;
-            style.visuals.window_fill = BG;
-            style.visuals.extreme_bg_color = egui::Color32::from_rgb(25, 19, 30);
-            style.visuals.widgets.noninteractive.bg_fill = panel_color();
-            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(55, 39, 62);
-            style.visuals.widgets.inactive.fg_stroke.color = PALE_PINK;
-            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(105, 55, 87);
-            style.visuals.widgets.active.bg_fill = PINK;
-            style.visuals.selection.bg_fill = PINK;
-            style.spacing.item_spacing = egui::vec2(12.0, 11.0);
-            style.spacing.button_padding = egui::vec2(13.0, 10.0);
+            style.visuals.panel_fill = egui::Color32::TRANSPARENT;
+            style.visuals.window_fill = egui::Color32::TRANSPARENT;
+            style.visuals.extreme_bg_color = egui::Color32::from_rgb(28, 8, 28);
+            style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(43, 13, 43);
+            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(75, 20, 72);
+            style.visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(255, 225, 247);
+            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(151, 24, 117);
+            style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(255, 20, 147);
+            style.visuals.selection.bg_fill = egui::Color32::from_rgb(255, 20, 147);
+            style.visuals.selection.stroke.color = egui::Color32::WHITE;
+            style.spacing.item_spacing = egui::vec2(9.0, 9.0);
+            style.spacing.button_padding = egui::vec2(12.0, 8.0);
+            style.visuals.window_rounding = egui::Rounding::same(20.0);
             ctx.set_style(style);
 
-            egui::CentralPanel::default().frame(egui::Frame::none().fill(BG)).show(ctx, |ui| {
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    egui::Frame::none().fill(egui::Color32::from_rgb(76, 39, 66))
-                        .rounding(egui::Rounding::same(13.0))
-                        .inner_margin(egui::Margin::symmetric(13.0, 9.0))
-                        .show(ui, |ui| ui.label(egui::RichText::new("✦").size(25.0).color(PINK).strong()));
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("PINK / MACRO").size(23.0).strong().color(PALE_PINK));
-                        ui.label(egui::RichText::new("KEYBOARD AUTOMATION STUDIO").size(9.0).strong().color(MUTED));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("● WINDOWS").size(10.0).strong().color(MUTED));
-                    });
-                });
-                ui.add_space(16.0);
+            let shell = egui::Color32::from_rgba_unmultiplied(25, 7, 27, 232);
+            let panel = egui::Color32::from_rgba_unmultiplied(61, 13, 58, 218);
+            let panel_soft = egui::Color32::from_rgba_unmultiplied(48, 12, 48, 210);
+            let pink = egui::Color32::from_rgb(255, 20, 147);
+            let pale = egui::Color32::from_rgb(255, 225, 246);
+            let muted = egui::Color32::from_rgb(190, 151, 184);
+            let outline = egui::Color32::from_rgba_unmultiplied(255, 45, 170, 105);
+            let mut toggle_from_ui = false;
 
-                let active = self.shared.active.load(Ordering::Acquire);
-                egui::Frame::none().fill(panel_color()).stroke(egui::Stroke::new(1.0, border_color())).rounding(egui::Rounding::same(18.0))
-                    .inner_margin(egui::Margin::same(19.0)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("CONTROL CENTER").size(10.0).strong().color(PINK));
-                            ui.add_space(4.0);
-                            ui.label(egui::RichText::new(if active { "Macro en cours" } else { "Prêt quand tu l’es." }).size(24.0).strong().color(PALE_PINK));
-                            ui.label(egui::RichText::new(if active { "Les touches configurées sont envoyées." } else { "Configure tes touches, puis lance ta macro." }).size(11.0).color(MUTED));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::none()
+                    .fill(shell)
+                    .stroke(egui::Stroke::new(1.0, outline))
+                    .rounding(egui::Rounding::same(20.0))
+                    .inner_margin(egui::Margin::same(16.0)))
+                .show(ctx, |ui| {
+                    // Frameless overlay: this header is the drag handle, not a title bar.
+                    let header_width = ui.available_width();
+                    let header = ui.allocate_ui_with_layout(
+                        egui::vec2(header_width, 42.0),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            let icon_rect = ui.allocate_space(egui::vec2(38.0, 38.0)).1;
+                            ui.painter().rect_filled(icon_rect, 12.0, egui::Color32::from_rgb(116, 17, 91));
+                            ui.painter().text(icon_rect.center(), egui::Align2::CENTER_CENTER,
+                                "✦", egui::FontId::proportional(23.0), pale);
+                            ui.add_space(9.0);
+                            ui.vertical(|ui| {
+                                ui.label(egui::RichText::new("NOVA  /  MACRO").size(17.0).strong().color(pale));
+                                ui.label(egui::RichText::new("KEYBOARD CONTROL  •  RUST").size(8.5).strong().color(muted));
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(egui::RichText::new("●  ONLINE").size(9.0).strong().color(pink));
+                            });
+                        }
+                    );
+                    let drag = ui.interact(header.response.rect, ui.id().with("overlay_drag"), egui::Sense::click_and_drag());
+                    if drag.drag_started() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
+
+                    ui.add_space(8.0);
+                    ui.painter().line_segment(
+                        [egui::pos2(ui.min_rect().left() + 1.0, ui.cursor().top()),
+                         egui::pos2(ui.min_rect().right() - 1.0, ui.cursor().top())],
+                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 45, 170, 70))
+                    );
+                    ui.add_space(9.0);
+
+                    // Main control card.
+                    egui::Frame::none()
+                        .fill(panel)
+                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 40, 160, glow_alpha)))
+                        .rounding(egui::Rounding::same(16.0))
+                        .inner_margin(egui::Margin::same(14.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("CONTROL MODULE").size(9.0).strong().color(pink));
+                                    ui.label(egui::RichText::new(if active { "MACRO ACTIVE" } else { "SYSTEM READY" }).size(20.0).strong().color(pale));
+                                    ui.label(egui::RichText::new(if active { "Input sequence is running" } else { "Waiting for your command" }).size(9.0).color(muted));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    let dot = if active { pink } else { muted };
+                                    ui.painter().circle_filled(ui.cursor().min + egui::vec2(7.0, 12.0), 5.0, dot);
+                                    ui.add_space(15.0);
+                                    ui.label(egui::RichText::new(if active { "RUNNING" } else { "STANDBY" }).size(9.0).strong().color(dot));
+                                });
+                            });
+                            ui.add_space(12.0);
+                            let button_text = if active { "STOP  /  DISABLE" } else { "START  /  ENABLE" };
+                            let button_color = if active { egui::Color32::from_rgb(116, 20, 78) } else { pink };
+                            if ui.add_sized([ui.available_width(), 48.0],
+                                egui::Button::new(egui::RichText::new(button_text).size(14.0).strong().color(egui::Color32::WHITE))
+                                    .fill(button_color)
+                                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 220, 245, 70)))
+                                    .rounding(egui::Rounding::same(12.0))
+                            ).clicked() {
+                                toggle_from_ui = true;
+                            }
+                            ui.add_space(10.0);
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(format!("{} CPS", self.cps)).size(23.0).strong().color(pale));
+                                ui.add_space(5.0);
+                                ui.label(egui::RichText::new("PER KEY  /  LIMIT 300").size(8.0).strong().color(muted));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    ui.label(egui::RichText::new("F6").size(10.0).strong().color(pale));
+                                    ui.label(egui::RichText::new("DEFAULT HOTKEY").size(8.0).color(muted));
+                                });
+                            });
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(egui::RichText::new(if active { "● LIVE" } else { "● IDLE" }).size(12.0).strong().color(if active { PINK } else { MUTED }));
-                        });
-                    });
+
+                    if toggle_from_ui {
+                        self.shared.active.store(!active, Ordering::Release);
+                    }
+
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(format!("{} CPS", self.cps)).size(26.0).strong().color(PALE_PINK));
-                        ui.label(egui::RichText::new("PAR TOUCHE  /  MAX 300").size(9.0).strong().color(MUTED));
-                    });
-                });
-
-                ui.add_space(17.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("01  /  TOUCHES").size(11.0).strong().color(PINK));
-                    ui.label(egui::RichText::new("La touche est reconnue automatiquement au clavier.").size(10.0).color(MUTED));
-                });
-                ui.add_space(7.0);
-                ui.columns(2, |cols| {
-                    for (i, col) in cols.iter_mut().enumerate() {
-                        let target = if i == 0 { CaptureTarget::First } else { CaptureTarget::Second };
-                        let value = if i == 0 { self.first_vk } else { self.second_vk };
-                        egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
-                            .inner_margin(egui::Margin::same(16.0)).show(col, |ui| {
-                            ui.label(egui::RichText::new(if i == 0 { "TOUCHE A" } else { "TOUCHE B" }).size(9.0).strong().color(MUTED));
-                            ui.add_space(5.0);
-                            ui.label(egui::RichText::new(key_name(value)).size(31.0).strong().color(PALE_PINK));
-                            ui.add_space(10.0);
-                            let listening = self.capture == Some(target);
-                            let label = if listening { "◉  APPUIE SUR UNE TOUCHE" } else { "⌁  DÉTECTER LA TOUCHE" };
-                            if ui.add_sized([ui.available_width(), 39.0], egui::Button::new(egui::RichText::new(label).size(10.0).strong())).clicked() {
-                                self.capture = Some(target);
-                            }
-                        });
-                    }
-                });
-
-                ui.add_space(12.0);
-                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
-                    .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("RACCOURCI DE CONTRÔLE").size(9.0).strong().color(MUTED));
-                            ui.add_space(4.0);
-                            ui.label(egui::RichText::new(key_name(self.hotkey_vk)).size(22.0).strong().color(PALE_PINK));
-                        });
+                        ui.label(egui::RichText::new("01  /  KEY BINDINGS").size(10.0).strong().color(pink));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(egui::RichText::new(if self.capture == Some(CaptureTarget::Hotkey) { "ÉCOUTE…" } else { "DÉTECTER LE RACCOURCI" }).size(10.0).strong()).clicked() {
-                                self.capture = Some(CaptureTarget::Hotkey);
-                            }
+                            ui.label(egui::RichText::new("CUSTOM INPUT").size(8.0).strong().color(muted));
                         });
                     });
-                    ui.add_space(5.0);
-                    ui.label(egui::RichText::new("Échap annule une détection en cours.").size(10.0).color(MUTED));
-                });
+                    ui.add_space(6.0);
 
-                ui.add_space(15.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("02  /  PERFORMANCE").size(11.0).strong().color(PINK));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new(format!("{}/300 CPS", self.cps)).size(11.0).strong().color(PALE_PINK));
-                    });
-                });
-                ui.add_space(7.0);
-                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
-                    .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
-                    changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).show_value(false).text("Vitesse")).changed();
-                    ui.horizontal(|ui| {
-                        for value in [10, 30, 60, 120, 300] {
-                            let selected = self.cps == value;
-                            if ui.add(egui::Button::new(egui::RichText::new(value.to_string()).size(10.0).strong())
-                                .fill(if selected { PINK } else { egui::Color32::from_rgb(57, 41, 63) })).clicked() {
-                                self.cps = value;
-                                changed = true;
-                            }
+                    ui.columns(2, |cols| {
+                        for (index, col) in cols.iter_mut().enumerate() {
+                            let target = if index == 0 { CaptureTarget::First } else { CaptureTarget::Second };
+                            let vk = if index == 0 { self.first_vk } else { self.second_vk };
+                            egui::Frame::none().fill(panel_soft)
+                                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 60, 170, 55)))
+                                .rounding(egui::Rounding::same(13.0))
+                                .inner_margin(egui::Margin::same(11.0))
+                                .show(col, |ui| {
+                                    ui.label(egui::RichText::new(if index == 0 { "KEY  /  A" } else { "KEY  /  B" }).size(8.0).strong().color(muted));
+                                    ui.add_space(3.0);
+                                    ui.label(egui::RichText::new(key_name(vk)).size(28.0).strong().color(pale));
+                                    ui.add_space(7.0);
+                                    let listening = self.capture == Some(target);
+                                    let label = if listening { "PRESS A KEY..." } else { "REBIND" };
+                                    if ui.add_sized([ui.available_width(), 29.0],
+                                        egui::Button::new(egui::RichText::new(label).size(8.0).strong())
+                                    ).clicked() {
+                                        self.capture = Some(target);
+                                    }
+                                });
                         }
                     });
-                });
 
-                ui.add_space(12.0);
-                egui::Frame::none().fill(panel_color()).rounding(egui::Rounding::same(16.0))
-                    .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| {
+                    ui.add_space(9.0);
+                    egui::Frame::none().fill(panel_soft)
+                        .rounding(egui::Rounding::same(13.0))
+                        .inner_margin(egui::Margin::symmetric(12.0, 9.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("ACTIVATION HOTKEY").size(8.0).strong().color(muted));
+                                    ui.label(egui::RichText::new(key_name(self.hotkey_vk)).size(16.0).strong().color(pale));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button(egui::RichText::new(if self.capture == Some(CaptureTarget::Hotkey) { "LISTENING..." } else { "CHANGE KEY" }).size(8.0).strong()).clicked() {
+                                        self.capture = Some(CaptureTarget::Hotkey);
+                                    }
+                                });
+                            });
+                            if self.capture.is_some() {
+                                ui.label(egui::RichText::new("Press a key • ESC cancels capture").size(8.0).color(pink));
+                            }
+                        });
+
+                    ui.add_space(13.0);
                     ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new("03  /  MODE").size(9.0).strong().color(MUTED));
-                            ui.label(egui::RichText::new(if self.mode == Mode::Toggle { "Basculer" } else { "Maintenir" }).size(17.0).strong().color(PALE_PINK));
-                        });
+                        ui.label(egui::RichText::new("02  /  SPEED CONTROL").size(10.0).strong().color(pink));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.selectable_label(self.mode == Mode::Toggle, "BASCULER").clicked() { self.mode = Mode::Toggle; changed = true; }
-                            if ui.selectable_label(self.mode == Mode::Hold, "MAINTENIR").clicked() { self.mode = Mode::Hold; changed = true; }
+                            ui.label(egui::RichText::new(format!("{}/300", self.cps)).size(10.0).strong().color(pale));
+                        });
+                    });
+                    ui.add_space(4.0);
+                    egui::Frame::none().fill(panel_soft)
+                        .rounding(egui::Rounding::same(13.0))
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            changed |= ui.add(egui::Slider::new(&mut self.cps, 1..=300).show_value(false)).changed();
+                            ui.horizontal(|ui| {
+                                for value in [10, 30, 60, 120, 300] {
+                                    let selected = self.cps == value;
+                                    if ui.add(egui::Button::new(egui::RichText::new(value.to_string()).size(8.0).strong())
+                                        .fill(if selected { pink } else { egui::Color32::from_rgb(77, 22, 70) })
+                                    ).clicked() {
+                                        self.cps = value;
+                                        changed = true;
+                                    }
+                                }
+                            });
+                        });
+
+                    ui.add_space(9.0);
+                    egui::Frame::none().fill(panel_soft)
+                        .rounding(egui::Rounding::same(13.0))
+                        .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(egui::RichText::new("TRIGGER MODE").size(8.0).strong().color(muted));
+                                    ui.label(egui::RichText::new(if self.mode == Mode::Toggle { "Toggle" } else { "Hold" }).size(14.0).strong().color(pale));
+                                });
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.selectable_label(self.mode == Mode::Toggle, "TOGGLE").clicked() {
+                                        self.mode = Mode::Toggle;
+                                        changed = true;
+                                    }
+                                    if ui.selectable_label(self.mode == Mode::Hold, "HOLD").clicked() {
+                                        self.mode = Mode::Hold;
+                                        changed = true;
+                                    }
+                                });
+                            });
+                        });
+
+                    if changed {
+                        self.publish();
+                    }
+
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("INSERT").size(9.0).strong().color(pale));
+                        ui.label(egui::RichText::new("HIDE / SHOW OVERLAY").size(8.0).color(muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new("NOVA  •  BUILD 02").size(8.0).strong().color(muted));
                         });
                     });
                 });
 
-                if changed { self.publish(); }
-                ui.add_space(13.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("INSERT").size(9.0).strong().color(PALE_PINK));
-                    ui.label(egui::RichText::new("Masquer / afficher la fenêtre").size(9.0).color(MUTED));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("PINK MACRO  ·  1.0").size(9.0).strong().color(MUTED));
-                    });
-                });
-            });
-            ctx.request_repaint_after(Duration::from_millis(16));
+            ctx.request_repaint_after(Duration::from_millis(32));
         }
     }
+
 }
 
 #[cfg(target_os = "windows")]
@@ -435,11 +531,15 @@ fn main() -> eframe::Result<()> {
     use app::MacroApp;
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([720.0, 760.0])
-            .with_min_inner_size([620.0, 680.0])
+            .with_inner_size([460.0, 690.0])
+            .with_min_inner_size([460.0, 690.0])
+            .with_max_inner_size([460.0, 690.0])
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_transparent(true)
             .with_always_on_top()
-            .with_title("Pink Macro"),
+            .with_title("NOVA Macro"),
         ..Default::default()
     };
-    eframe::run_native("Pink Macro", options, Box::new(|_cc| Ok(Box::new(MacroApp::new()))))
+    eframe::run_native("NOVA Macro", options, Box::new(|_cc| Ok(Box::new(MacroApp::new()))))
 }
