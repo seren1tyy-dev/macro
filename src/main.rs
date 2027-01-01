@@ -51,10 +51,10 @@ mod app {
     const VK_X: u32 = 0x58;
     const VK_C: u32 = 0x43;
 
-    const PINK: egui::Color32 = egui::Color32::from_rgb(244, 114, 182);
-    const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 205, 230);
-    const BG: egui::Color32 = egui::Color32::from_rgb(24, 18, 27);
-    const PANEL: egui::Color32 = egui::Color32::from_rgb(38, 28, 42);
+    const PINK: egui::Color32 = egui::Color32::from_rgb(255, 20, 147);
+    const PALE_PINK: egui::Color32 = egui::Color32::from_rgb(255, 225, 245);
+    const BG: egui::Color32 = egui::Color32::from_rgba_unmultiplied(22, 8, 24, 190);
+    const PANEL: egui::Color32 = egui::Color32::from_rgba_unmultiplied(55, 17, 53, 185);
     const MUTED: egui::Color32 = egui::Color32::from_rgb(177, 160, 181);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -237,13 +237,15 @@ mod app {
             style.visuals.window_fill = BG;
             style.visuals.extreme_bg_color = PANEL;
             style.visuals.widgets.noninteractive.bg_fill = PANEL;
-            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(53, 38, 57);
+            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgba_unmultiplied(91, 28, 83, 190);
             style.visuals.widgets.inactive.fg_stroke.color = PALE_PINK;
-            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(91, 48, 76);
+            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgba_unmultiplied(190, 35, 130, 220);
             style.visuals.widgets.active.bg_fill = PINK;
             style.visuals.selection.bg_fill = PINK;
             style.visuals.selection.stroke.color = egui::Color32::WHITE;
             style.spacing.item_spacing = egui::vec2(10.0, 10.0);
+            style.visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgba_unmultiplied(255, 45, 170, 90);
+            style.visuals.window_stroke.color = egui::Color32::from_rgba_unmultiplied(255, 45, 170, 170);
             ctx.set_style(style);
 
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -337,9 +339,10 @@ fn main() -> eframe::Result<()> {
     use app::MacroApp;
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([390.0, 520.0])
-            .with_min_inner_size([360.0, 480.0])
+            .with_inner_size([410.0, 550.0])
+            .with_min_inner_size([380.0, 510.0])
             .with_always_on_top()
+            .with_transparent(true)
             .with_title("Pink Macro"),
         ..Default::default()
     };
