@@ -180,7 +180,7 @@ mod app {
             inject(&cfg.first.up);
             inject(&cfg.second.down);
             inject(&cfg.second.up);
-            shared.clicks.fetch_add(1, Ordering::Relaxed);
+            shared.clicks.fetch_add(2, Ordering::Relaxed); // Two configured key taps are emitted per cycle.
             // CPS is the number of taps per second for EACH configured key.
             hybrid_wait(crate::cps::interval(cfg.cps));
         }
@@ -544,7 +544,7 @@ mod app {
                     .collapsible(false).resizable(false).default_pos(egui::pos2(24.0, 34.0))
                     .show(ctx, |ui| {
                         ui.label(egui::RichText::new(format!("{}", count)).size(28.0).strong().color(PINK));
-                        ui.label(egui::RichText::new("MACRO CYCLES").size(8.0).color(MUTED));
+                        ui.label(egui::RichText::new("GENERATED KEY TAPS").size(8.0).color(MUTED));
                         if ui.button("STOP  •  RESET TO ZERO").clicked() {
                             self.shared.active.store(false, Ordering::Release);
                             self.shared.clicks.store(0, Ordering::Release);
