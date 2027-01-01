@@ -297,10 +297,10 @@ mod app {
             style.visuals.window_fill = egui::Color32::TRANSPARENT;
             style.visuals.extreme_bg_color = egui::Color32::from_rgb(28, 8, 28);
             style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(43, 13, 43);
-            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(75, 20, 72);
+            style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(69, 39, 59);
             style.visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(255, 225, 247);
-            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(151, 24, 117);
-            style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(255, 20, 147);
+            style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(91, 48, 72);
+            style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(132, 67, 98);
             style.visuals.selection.bg_fill = egui::Color32::from_rgb(255, 20, 147);
             style.visuals.selection.stroke.color = egui::Color32::WHITE;
             style.spacing.item_spacing = egui::vec2(9.0, 9.0);
@@ -311,10 +311,10 @@ mod app {
             let shell = egui::Color32::from_rgba_unmultiplied(25, 7, 27, 232);
             let panel = egui::Color32::from_rgba_unmultiplied(61, 13, 58, 218);
             let panel_soft = egui::Color32::from_rgba_unmultiplied(48, 12, 48, 210);
-            let pink = egui::Color32::from_rgb(255, 20, 147);
+            let pink = egui::Color32::from_rgb(213, 126, 166);
             let pale = egui::Color32::from_rgb(255, 225, 246);
             let muted = egui::Color32::from_rgb(190, 151, 184);
-            let outline = egui::Color32::from_rgba_unmultiplied(255, 45, 170, 105);
+            let outline = egui::Color32::from_rgba_unmultiplied(220, 145, 177, 75);
             let mut toggle_from_ui = false;
 
             egui::CentralPanel::default()
@@ -331,7 +331,7 @@ mod app {
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
                             let icon_rect = ui.allocate_space(egui::vec2(38.0, 38.0)).1;
-                            ui.painter().rect_filled(icon_rect, 12.0, egui::Color32::from_rgb(116, 17, 91));
+                            ui.painter().rect_filled(icon_rect, 12.0, egui::Color32::from_rgb(91, 48, 70));
                             ui.painter().text(icon_rect.center(), egui::Align2::CENTER_CENTER,
                                 "✦", egui::FontId::proportional(23.0), pale);
                             ui.add_space(9.0);
@@ -357,9 +357,10 @@ mod app {
                                 egui::RichText::new(*label).size(11.0).strong()
                                     .color(if selected { pale } else { muted })
                             ).fill(if selected {
-                                egui::Color32::from_rgba_unmultiplied(255, 20, 147, 55)
+                                egui::Color32::from_rgba_unmultiplied(205, 119, 157, 30)
                             } else { egui::Color32::TRANSPARENT })
-                            .rounding(egui::Rounding::same(7.0));
+                            .rounding(egui::Rounding::same(6.0))
+                            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(220, 170, 195, 32)));
                             if ui.add(button).clicked() { self.tab = index as u8; }
                             if selected {
                                 let r = ui.min_rect();
@@ -374,7 +375,7 @@ mod app {
                     ui.painter().line_segment(
                         [egui::pos2(ui.min_rect().left() + 1.0, ui.cursor().top()),
                          egui::pos2(ui.min_rect().right() - 1.0, ui.cursor().top())],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 45, 170, 70))
+                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(220, 145, 177, 42))
                     );
                     ui.add_space(9.0);
 
@@ -382,7 +383,7 @@ mod app {
                     // Main control card.
                     egui::Frame::none()
                         .fill(panel)
-                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 40, 160, glow_alpha)))
+                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(220, 145, 177, 42)))
                         .rounding(egui::Rounding::same(16.0))
                         .inner_margin(egui::Margin::same(14.0))
                         .show(ui, |ui| {
@@ -401,11 +402,11 @@ mod app {
                             });
                             ui.add_space(12.0);
                             let button_text = if active { "STOP  /  DISABLE" } else { "START  /  ENABLE" };
-                            let button_color = if active { egui::Color32::from_rgb(116, 20, 78) } else { pink };
+                            let button_color = if active { egui::Color32::from_rgb(105, 61, 82) } else { egui::Color32::from_rgb(151, 82, 111) };
                             if ui.add_sized([ui.available_width(), 48.0],
                                 egui::Button::new(egui::RichText::new(button_text).size(14.0).strong().color(egui::Color32::WHITE))
                                     .fill(button_color)
-                                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 220, 245, 70)))
+                                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 220, 240, 38)))
                                     .rounding(egui::Rounding::same(12.0))
                             ).clicked() {
                                 toggle_from_ui = true;
@@ -443,7 +444,7 @@ mod app {
                                 for value in [10, 30, 60, 120, 300] {
                                     let selected = self.cps == value;
                                     if ui.add(egui::Button::new(egui::RichText::new(value.to_string()).size(8.0).strong())
-                                        .fill(if selected { pink } else { egui::Color32::from_rgb(77, 22, 70) })
+                                        .fill(if selected { egui::Color32::from_rgb(119, 72, 92) } else { egui::Color32::from_rgb(76, 43, 61) })
                                     ).clicked() {
                                         self.cps = value;
                                         changed = true;
@@ -493,7 +494,7 @@ mod app {
                             let vk = if index == 0 { self.first_vk } else { self.second_vk };
                             egui::Frame::none().fill(panel_soft)
                                 .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 60, 170, 55)))
-                                .rounding(egui::Rounding::same(13.0))
+                                .rounding(egui::Rounding::same(10.0))
                                 .inner_margin(egui::Margin::same(11.0))
                                 .show(col, |ui| {
                                     ui.label(egui::RichText::new(if index == 0 { "KEY  /  A" } else { "KEY  /  B" }).size(8.0).strong().color(muted));
@@ -545,7 +546,7 @@ mod app {
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new(name).size(11.0).strong().color(pale));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.add(egui::Button::new(if selected { "SELECTED" } else { "APPLY" }).fill(if selected { pink } else { egui::Color32::from_rgb(77,22,70) })).clicked() {
+                                        if ui.add(egui::Button::new(if selected { "SELECTED" } else { "APPLY" }).fill(if selected { egui::Color32::from_rgb(119, 72, 92) } else { egui::Color32::from_rgb(76,43,61) })).clicked() {
                                             self.cps = cps; self.mode = mode; changed = true;
                                         }
                                     });
