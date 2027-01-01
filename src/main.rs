@@ -13,7 +13,7 @@ mod app {
     use eframe::egui;
     use std::{
         sync::{
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicU64, Ordering},
             Arc,
         },
         thread,
@@ -111,6 +111,7 @@ mod app {
         active: Arc<AtomicBool>,
         visible: Arc<AtomicBool>,
         running: Arc<AtomicBool>,
+        clicks: Arc<AtomicU64>,
     }
 
     fn key_down(vk: u32) -> bool {
@@ -144,11 +145,15 @@ mod app {
                     Mode::Toggle => {
                         let old = shared.active.load(Ordering::Relaxed);
                         shared.active.store(!old, Ordering::Release);
+                        if old { shared.clicks.store(0, Ordering::Release); }
                     }
                     Mode::Hold => shared.active.store(true, Ordering::Release),
                 }
             }
-            if cfg.mode == Mode::Hold { shared.active.store(hotkey, Ordering::Release); }
+            if cfg.mode == Mode::Hold {
+                let was_active = shared.active.swap(hotkey, Ordering::AcqRel);
+                if was_active && !hotkey { shared.clicks.store(0, Ordering::Release); }
+            }
             previous_hotkey = hotkey;
             let insert = key_down(VK_INSERT);
             if insert && !previous_insert {
@@ -175,6 +180,7 @@ mod app {
             inject(&cfg.first.up);
             inject(&cfg.second.down);
             inject(&cfg.second.up);
+            shared.clicks.fetch_add(2, Ordering::Relaxed); // Two configured key taps are emitted per cycle.
             // CPS is the number of taps per second for EACH configured key.
             hybrid_wait(crate::cps::interval(cfg.cps));
         }
@@ -209,6 +215,8 @@ mod app {
 
     pub struct MacroApp {
         shared: Shared,
+        counter_enabled: bool,
+        snow_enabled: bool,
         first_vk: u32,
         second_vk: u32,
         hotkey_vk: u32,
@@ -225,12 +233,13 @@ mod app {
             let active = Arc::new(AtomicBool::new(false));
             let visible = Arc::new(AtomicBool::new(true));
             let running = Arc::new(AtomicBool::new(true));
-            let shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone() };
-            let listener_shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone() };
-            let worker_shared = Shared { config, active, visible, running };
+            let clicks = Arc::new(AtomicU64::new(0));
+            let shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone(), clicks: clicks.clone() };
+            let listener_shared = Shared { config: config.clone(), active: active.clone(), visible: visible.clone(), running: running.clone(), clicks: clicks.clone() };
+            let worker_shared = Shared { config, active, visible, running, clicks };
             thread::Builder::new().name("macro-listener".into()).spawn(move || listener(listener_shared)).expect("listener");
             thread::Builder::new().name("macro-worker".into()).spawn(move || worker(worker_shared)).expect("worker");
-            Self { shared, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20, capture: None, previous_keys: [false; 256], tab: 0 }
+            Self { shared, counter_enabled: false, snow_enabled: false, first_vk: VK_A, second_vk: VK_S, hotkey_vk: VK_F6, mode: Mode::Toggle, cps: 20, capture: None, previous_keys: [false; 256], tab: 0 }
         }
 
         fn publish(&self) {
@@ -322,6 +331,10 @@ mod app {
                     .rounding(egui::Rounding::same(9.0)).inner_margin(egui::Margin::same(0.0)))
                 .show(ctx, |ui| {
                     let full = ui.available_size();
+                    let drag_bar = ui.allocate_response(egui::vec2(full.x, 25.0), egui::Sense::click_and_drag());
+                    ui.painter().text(drag_bar.rect.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "NOVA  /  MACRO CONTROL", egui::FontId::proportional(9.0), pale);
+                    ui.painter().text(drag_bar.rect.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, "DRAG TO MOVE   •   INSERT TO HIDE", egui::FontId::proportional(8.0), muted);
+                    if drag_bar.dragged() { ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag); }
                     ui.horizontal_top(|ui| {
                         ui.allocate_ui_with_layout(egui::vec2(168.0, full.y), egui::Layout::top_down(egui::Align::Min), |ui| {
                             egui::Frame::none().fill(sidebar).inner_margin(egui::Margin::same(13.0)).show(ui, |ui| {
@@ -366,6 +379,7 @@ mod app {
 
                         ui.allocate_ui_with_layout(egui::vec2((full.x - 168.0).max(100.0), full.y),
                             egui::Layout::top_down(egui::Align::Min), |ui| {
+                            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             ui.add_space(13.0);
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
@@ -461,6 +475,9 @@ mod app {
                                             });
                                             ui.add_space(7.0);
                                             ui.label(egui::RichText::new("Timing is controlled by the Rust worker.").size(8.0).color(muted));
+                                            ui.add_space(8.0);
+                                            ui.checkbox(&mut self.counter_enabled, "Show click counter");
+                                            ui.checkbox(&mut self.snow_enabled, "Snowfall effect");
                                         });
                                     });
                                 });
@@ -503,7 +520,11 @@ mod app {
                                     }
                                 });
                             }
-                            if toggle_from_ui { self.shared.active.store(!active, Ordering::Release); }
+                            if toggle_from_ui {
+                                let next = !active;
+                                self.shared.active.store(next, Ordering::Release);
+                                if !next { self.shared.clicks.store(0, Ordering::Release); }
+                            }
                             if changed { self.publish(); }
                             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                                 ui.add_space(5.0);
@@ -514,9 +535,38 @@ mod app {
                                     });
                                 });
                             });
+                            });
                         });
                     });
                 });
+            if self.counter_enabled {
+                let count = self.shared.clicks.load(Ordering::Acquire);
+                egui::Window::new("NOVA  /  CLICK COUNTER")
+                    .id(egui::Id::new("nova_click_counter"))
+                    .collapsible(false).resizable(false).default_pos(egui::pos2(24.0, 34.0))
+                    .show(ctx, |ui| {
+                        ui.label(egui::RichText::new(format!("{}", count)).size(28.0).strong().color(PINK));
+                        ui.label(egui::RichText::new("GENERATED KEY TAPS").size(8.0).color(MUTED));
+                        if ui.button("STOP  •  RESET TO ZERO").clicked() {
+                            self.shared.active.store(false, Ordering::Release);
+                            self.shared.clicks.store(0, Ordering::Release);
+                        }
+                    });
+            }
+            if self.snow_enabled {
+                let time = ctx.input(|i| i.time);
+                let rect = ctx.input(|i| i.screen_rect());
+                let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("nova_snow")));
+                for i in 0..72 {
+                    let seed = i as f64;
+                    let speed = 18.0 + (seed * 7.13).sin().abs() * 34.0;
+                    let x = rect.left() + (((seed * 41.7).sin() * 0.5 + 0.5) as f32) * rect.width()
+                        + ((time * 0.7 + seed).sin() as f32) * 9.0;
+                    let y = rect.top() + (((time * speed + seed * 31.0) % (rect.height() as f64 + 20.0)) as f32);
+                    let radius = 1.0 + ((seed * 2.3).sin().abs() as f32) * 1.5;
+                    painter.circle_filled(egui::pos2(x, y), radius, egui::Color32::from_rgba_unmultiplied(255, 245, 252, 190));
+                }
+            }
             ctx.request_repaint_after(Duration::from_millis(32));
         }
     }
@@ -529,9 +579,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([920.0, 620.0])
-            .with_min_inner_size([920.0, 620.0])
-            .with_max_inner_size([920.0, 620.0])
-            .with_resizable(false)
+            .with_min_inner_size([760.0, 520.0])
+            .with_resizable(true)
             .with_decorations(false)
             .with_transparent(true)
             .with_always_on_top()
