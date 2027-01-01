@@ -379,6 +379,7 @@ mod app {
 
                         ui.allocate_ui_with_layout(egui::vec2((full.x - 168.0).max(100.0), full.y),
                             egui::Layout::top_down(egui::Align::Min), |ui| {
+                            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             ui.add_space(13.0);
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
@@ -533,6 +534,7 @@ mod app {
                                         ui.label(egui::RichText::new("BUILD  /  WINDOWS X64").size(7.5).color(muted));
                                     });
                                 });
+                            });
                             });
                         });
                     });
